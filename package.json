@@ -1,0 +1,23 @@
+{
+  "name": "pf-live-traffic",
+  "version": "1.0.0",
+  "description": "Local viewer for Project Flight's live traffic feed: taps the gateway WebSocket through a real browser, decrypts and decodes it, and re-serves it as JSON/SSE with a map UI.",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "start": "tsx server.ts",
+    "dump-chunks": "tsx tools/dump-chunks.ts",
+    "find-secret": "node tools/find-secret.cjs"
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "playwright": "^1.65.1",
+    "protobufjs": "^8.8.1"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}

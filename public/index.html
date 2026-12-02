@@ -1,0 +1,907 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PF Traffic Monitor</title>
+    <style>
+        :root {
+            --bg: #0b0f17;
+            --panel: #131a26;
+            --border: #1f2a3d;
+            --text: #e6edf7;
+            --muted: #8b9bb4;
+            --accent: #38bdf8;
+            --ok: #22c55e;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            background: var(--bg);
+            color: var(--text);
+            padding: 20px;
+        }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 16px;
+            padding-bottom: 12px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .badge {
+            padding: 4px 10px;
+            border-radius: 999px;
+            font-size: 12px;
+            background: var(--panel);
+            border: 1px solid var(--border);
+        }
+
+        .badge.live {
+            border-color: var(--ok);
+            color: var(--ok);
+        }
+
+        .card {
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 14px;
+            overflow: auto;
+            margin-bottom: 16px;
+        }
+
+        h2 {
+            margin: 0 0 12px;
+            font-size: 14px;
+            color: var(--accent);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: 2fr 1fr;
+            gap: 16px;
+        }
+
+        .grid .card {
+            margin-bottom: 0;
+        }
+
+        #mapWrap {
+            position: relative;
+            height: 70vh;
+            min-height: 420px;
+            border-radius: 8px;
+            overflow: hidden;
+            background: #0a1424;
+            cursor: grab;
+        }
+
+        #mapWrap.dragging {
+            cursor: grabbing;
+        }
+
+        #mapCanvas {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        #mapControls {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            display: flex;
+            gap: 6px;
+            z-index: 2;
+        }
+
+        #mapControls select,
+        #mapControls button {
+            font-family: inherit;
+            font-size: 12px;
+            padding: 6px 10px;
+            border-radius: 6px;
+            border: 1px solid var(--border);
+            background: rgba(19, 26, 38, 0.9);
+            color: var(--text);
+            cursor: pointer;
+        }
+
+        #mapControls select {
+            max-width: 220px;
+        }
+
+        /* Site-style server selector: button + panel with search and badges */
+        .srv-dd {
+            position: relative;
+        }
+
+        #serverBtn {
+            min-width: 160px;
+            max-width: 220px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        #serverPanel {
+            position: absolute;
+            top: calc(100% + 4px);
+            right: 0;
+            width: 260px;
+            max-height: 340px;
+            display: flex;
+            flex-direction: column;
+            background: rgba(15, 20, 30, 0.97);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+            z-index: 5;
+            overflow: hidden;
+        }
+
+        #serverPanel[hidden] {
+            display: none;
+        }
+
+        #serverSearch {
+            font-family: inherit;
+            font-size: 12px;
+            padding: 8px 10px;
+            border: none;
+            border-bottom: 1px solid var(--border);
+            background: transparent;
+            color: var(--text);
+            outline: none;
+        }
+
+        #serverList {
+            overflow-y: auto;
+        }
+
+        .srv-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            width: 100%;
+            padding: 7px 10px;
+            border: none;
+            background: transparent;
+            color: var(--text);
+            font-family: inherit;
+            font-size: 12px;
+            cursor: pointer;
+            text-align: left;
+        }
+
+        .srv-row:hover {
+            background: rgba(255, 255, 255, 0.06);
+        }
+
+        .srv-row.selected {
+            background: rgba(56, 132, 255, 0.15);
+        }
+
+        .srv-row .srv-name {
+            flex: 1;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .srv-row .srv-count {
+            color: var(--muted);
+            font-size: 11px;
+        }
+
+        .badge {
+            font-size: 10px;
+            padding: 2px 7px;
+            border-radius: 999px;
+            white-space: nowrap;
+        }
+
+        .badge.atc {
+            background: #075985;
+            color: #e0f2fe;
+        }
+
+        #mapControls button.active {
+            border-color: var(--accent);
+            color: var(--accent);
+        }
+
+        #mapHint {
+            position: absolute;
+            bottom: 8px;
+            left: 10px;
+            font-size: 11px;
+            color: var(--muted);
+            background: rgba(11, 15, 23, 0.7);
+            padding: 3px 8px;
+            border-radius: 6px;
+            z-index: 2;
+            pointer-events: none;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12px;
+        }
+
+        th,
+        td {
+            text-align: left;
+            padding: 8px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        th {
+            color: var(--muted);
+            font-weight: 600;
+        }
+
+        pre {
+            margin: 0;
+            font-size: 11px;
+            color: #cbd5e1;
+            white-space: pre-wrap;
+            word-break: break-word;
+            max-height: 360px;
+            overflow-y: auto;
+        }
+
+        @media (max-width: 900px) {
+            .grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <header>
+        <div>
+            <strong>PROJECT FLIGHT TRAFFIC MONITOR</strong>
+            <div style="font-size: 12px; color: var(--muted);" id="subtitle">Waiting for stream...</div>
+        </div>
+        <div style="display: flex; gap: 8px;">
+            <span class="badge" id="wsStatus">WS: Connecting</span>
+            <span class="badge" id="countBadge">Aircraft: 0</span>
+        </div>
+    </header>
+
+    <div class="card">
+        <h2>World Map (self-rendered)</h2>
+        <div id="mapWrap">
+            <canvas id="mapCanvas"></canvas>
+            <div id="mapControls">
+                <div id="serverSelect" class="srv-dd" title="Filter by game server">
+                    <button id="serverBtn">All servers</button>
+                    <div id="serverPanel" hidden>
+                        <input id="serverSearch" type="text" placeholder="Search..." autocomplete="off" />
+                        <div id="serverList"></div>
+                    </div>
+                </div>
+                <button id="btnTerrain" class="active">Terrain</button>
+                <button id="btnSatellite">Satellite</button>
+                <button id="btnZoomOut">&minus;</button>
+                <button id="btnZoomIn">+</button>
+                <button id="btnReset">Reset</button>
+            </div>
+            <div id="mapHint">drag to pan &middot; scroll to zoom &middot; server pushes every ~5s, motion is
+                interpolated client-side</div>
+        </div>
+    </div>
+
+    <div class="grid">
+        <div class="card">
+            <h2>Live Aircraft Positions</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Callsign</th>
+                        <th>Pilot</th>
+                        <th>Model / Livery</th>
+                        <th>Server</th>
+                        <th>X / Y (PF coords)</th>
+                        <th>Alt (ft)</th>
+                        <th>Speed (kt)</th>
+                        <th>Hdg</th>
+                        <th>Gnd</th>
+                    </tr>
+                </thead>
+                <tbody id="aircraftBody">
+                    <tr>
+                        <td colspan="9" style="color: var(--muted);">No telemetry frames received yet...</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div style="display: flex; flex-direction: column; gap: 16px;">
+            <div class="card">
+                <h2>Metrics (/v4/traffic/metrics)</h2>
+                <pre id="metricsBox">Waiting for metrics...</pre>
+            </div>
+            <div class="card">
+                <h2>Latest Gateway Frame</h2>
+                <pre id="rawBox">Waiting for WebSocket frame...</pre>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /* ------------------------------------------------------------------ */
+        /* World / tile geometry (reverse-engineered from the PF site bundle)  */
+        /* ------------------------------------------------------------------ */
+        // PF coords -> image units: img = center + pf * 0.00128
+        const WORLD_CENTER = [255.7939, 256.0835];
+        const PF_SCALE = 0.00128;
+        const WORLD_SIZE = 384;          // image units per side
+        const MAX_ZOOM = 9;              // tiles-per-side at z = 1.5 * 2^z
+        const TILE_PX = 256;
+
+        const AIRPORTS = [
+            ['EGKK', 320.9, 218.6], ['EGLC', 321.4, 208.4], ['EGUL', 255.9, 256.0],
+            ['LCLK', 334.2, 343.8], ['LCPH', 284.7, 357.0], ['MDPC', 207.5, 326.6],
+            ['PAFA', 179.8, 219.2], ['LPMA', 271.9, 290.5], ['MTCA', 111.5, 329.2],
+            ['MDAB', 196.2, 315.0], ['EGHJ', 308.4, 227.6], ['EGJB', 266.5, 229.0],
+            ['MDCR', 154.1, 340.0], ['EGCK', 274.4, 168.0], ['EGFF', 281.7, 202.4],
+            ['MDST', 173.1, 310.4], ['LCRA', 312.3, 361.0]
+        ];
+
+        function pfToImg(x, y) {
+            return [WORLD_CENTER[0] + x * PF_SCALE, WORLD_CENTER[1] + y * PF_SCALE];
+        }
+
+        /* ------------------------------------------------------------------ */
+        /* Map state & canvas                                                  */
+        /* ------------------------------------------------------------------ */
+        const canvas = document.getElementById('mapCanvas');
+        const ctx = canvas.getContext('2d');
+        const mapWrap = document.getElementById('mapWrap');
+
+        const cam = { x: WORLD_CENTER[0], y: WORLD_CENTER[1], zoom: 1.5 }; // zoom: px per image unit = 2^zoom
+        let tileStyle = 'terrain';
+
+        const tileCache = new Map(); // key -> { img | failed }
+
+        function getTileUrl(z, x, y) {
+            return `https://pftracker-upd9-tiles.b-cdn.net/tiles-${tileStyle}/${z}/${x}/${y}.webp?v=2`;
+        }
+
+        function getTile(z, x, y) {
+            const key = `${tileStyle}/${z}/${x}/${y}`;
+            let entry = tileCache.get(key);
+            if (entry) return entry;
+
+            entry = { img: null, failed: false };
+            tileCache.set(key, entry);
+
+            if (tileCache.size > 700) {
+                // drop oldest entries (Map preserves insertion order)
+                const excess = tileCache.size - 600;
+                let i = 0;
+                for (const k of tileCache.keys()) {
+                    if (i++ >= excess) break;
+                    tileCache.delete(k);
+                }
+            }
+
+            const img = new Image();
+            img.onload = () => { entry.img = img; };
+            img.onerror = () => { entry.failed = true; }; // ocean tiles 404 -> blank
+            img.src = getTileUrl(z, x, y);
+            return entry;
+        }
+
+        function screenToWorld(sx, sy) {
+            const scale = Math.pow(2, cam.zoom);
+            return [
+                cam.x + (sx - canvas.width / 2) / scale,
+                cam.y + (sy - canvas.height / 2) / scale
+            ];
+        }
+
+        function worldToScreen(wx, wy) {
+            const scale = Math.pow(2, cam.zoom);
+            return [(wx - cam.x) * scale + canvas.width / 2, (wy - cam.y) * scale + canvas.height / 2];
+        }
+
+        function resizeCanvas() {
+            const dpr = window.devicePixelRatio || 1;
+            const w = mapWrap.clientWidth;
+            const h = mapWrap.clientHeight;
+            if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
+                canvas.width = w * dpr;
+                canvas.height = h * dpr;
+            }
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            return [w, h];
+        }
+
+        function clampCam() {
+            cam.zoom = Math.min(MAX_ZOOM, Math.max(0, cam.zoom));
+            const m = WORLD_SIZE * 0.25;
+            cam.x = Math.min(WORLD_SIZE + m, Math.max(-m, cam.x));
+            cam.y = Math.min(WORLD_SIZE + m, Math.max(-m, cam.y));
+        }
+
+        function drawMap() {
+            const [w, h] = resizeCanvas();
+            clampCam();
+
+            // ocean / void backdrop
+            ctx.fillStyle = '#0a1424';
+            ctx.fillRect(0, 0, w, h);
+
+            // world landmass silhouette (image units 0..384)
+            const [w0x, w0y] = worldToScreen(0, 0);
+            const [w1x, w1y] = worldToScreen(WORLD_SIZE, WORLD_SIZE);
+            ctx.fillStyle = '#12203a';
+            ctx.fillRect(w0x, w0y, w1x - w0x, w1y - w0y);
+
+            // tiles: tiles-per-side = 1.5 * 2^L, each tile spans 256/2^L image units
+            const level = Math.round(cam.zoom);
+            const tileUnits = TILE_PX / Math.pow(2, level);
+            const tilesPerSide = 1.5 * Math.pow(2, level);
+            const scale = Math.pow(2, cam.zoom);
+
+            const minTx = Math.floor((cam.x - w / 2 / scale) / tileUnits);
+            const maxTx = Math.floor((cam.x + w / 2 / scale) / tileUnits);
+            const minTy = Math.floor((cam.y - h / 2 / scale) / tileUnits);
+            const maxTy = Math.floor((cam.y + h / 2 / scale) / tileUnits);
+
+            for (let ty = minTy; ty <= maxTy; ty++) {
+                for (let tx = minTx; tx <= maxTx; tx++) {
+                    if (tx < 0 || ty < 0 || tx >= tilesPerSide || ty >= tilesPerSide) continue;
+                    if (tx * tileUnits >= WORLD_SIZE || ty * tileUnits >= WORLD_SIZE) continue;
+
+                    const entry = getTile(level, tx, ty);
+                    const sx = (tx * tileUnits - cam.x) * scale + w / 2;
+                    const sy = (ty * tileUnits - cam.y) * scale + h / 2;
+                    const size = tileUnits * scale;
+                    if (entry.img) {
+                        ctx.drawImage(entry.img, sx, sy, size + 0.5, size + 0.5);
+                    }
+                }
+            }
+
+            drawAirports(w, h);
+            drawAircraft(w, h);
+        }
+
+        function drawAirports(w, h) {
+            if (cam.zoom < 1) return;
+            ctx.font = '600 11px ui-monospace, Menlo, Consolas, monospace';
+            for (const [icao, ix, iy] of AIRPORTS) {
+                const [sx, sy] = worldToScreen(ix, iy);
+                if (sx < -40 || sy < -20 || sx > w + 40 || sy > h + 20) continue;
+
+                ctx.strokeStyle = 'rgba(230, 237, 247, 0.85)';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.arc(sx, sy, 4, 0, Math.PI * 2);
+                ctx.stroke();
+
+                ctx.fillStyle = 'rgba(230, 237, 247, 0.85)';
+                ctx.fillText(icao, sx + 7, sy + 4);
+            }
+        }
+
+        function drawAircraft(w, h) {
+            const now = Date.now();
+            const showLabels = cam.zoom >= 4;
+
+            for (const track of tracks.values()) {
+                if (!matchesFilter(track)) continue;
+                const pos = interpolateTrack(track, now);
+                if (!pos) continue;
+
+                const [ix, iy] = pfToImg(pos.x, pos.y);
+                const [sx, sy] = worldToScreen(ix, iy);
+                if (sx < -30 || sy < -30 || sx > w + 30 || sy > h + 30) continue;
+
+                const onGround = track.cur.gnd;
+                const color = onGround ? '#9aa7bd' : '#f97316';
+
+                ctx.save();
+                ctx.translate(sx, sy);
+                ctx.rotate((pos.hdg * Math.PI) / 180);
+                ctx.fillStyle = color;
+                ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(0, -6);        // nose (heading 0 = up = north)
+                ctx.lineTo(4.5, 5);
+                ctx.lineTo(0, 2.5);
+                ctx.lineTo(-4.5, 5);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+                ctx.restore();
+
+                if (showLabels && track.meta.callsign) {
+                    ctx.fillStyle = 'rgba(230, 237, 247, 0.9)';
+                    ctx.font = '10px ui-monospace, Menlo, Consolas, monospace';
+                    ctx.fillText(track.meta.callsign, sx + 8, sy + 3);
+                }
+            }
+        }
+
+        /* ------------------------------------------------------------------ */
+        /* Aircraft tracks + dead-reckoning interpolation                      */
+        /* (server pushes a full snapshot every ~5s; we extrapolate between)   */
+        /* ------------------------------------------------------------------ */
+        const tracks = new Map();      // pilot id -> track
+        let selectedServer = 'all';    // 'all' or a game-server UUID
+        // The site's Public ATC server (hardcoded constant in the PFTracker bundle).
+        const PUBLIC_ATC_ID = 'c59c0cf7-49e4-4fbe-bac7-4708b23a0be9';
+        const isPublicAtc = (id) => (id || '').replace(/[{}]/g, '').toLowerCase() === PUBLIC_ATC_ID;
+        const serverShort = (id) => (id || '').replace(/[{}]/g, '').split('-')[0] || 'unknown';
+
+        function matchesFilter(track) {
+            if (selectedServer === 'all') return true;
+            const sid = (track.meta.server || '').replace(/[{}]/g, '');
+            return sid === selectedServer.replace(/[{}]/g, '');
+        }
+        const EXTRAPOLATION_LIMIT_S = 8; // stop extrapolating 8s after last push
+        const TRACK_TTL_MS = 6000;      // drop planes missing from pushes after ~1 push interval
+        const KT_TO_PF = 0.74;          // measured: PF units/s per knot (p50 over live traffic)
+
+        function interpolateTrack(track, now) {
+            if (!track.cur || !isFinite(track.cur.x) || !isFinite(track.cur.y)) return null;
+            const ageS = Math.min((now - track.curTime) / 1000, EXTRAPOLATION_LIMIT_S);
+            return {
+                x: track.cur.x + track.vx * ageS,
+                y: track.cur.y + track.vy * ageS,
+                hdg: smoothHeading(track, now)
+            };
+        }
+
+        // ease heading turns over ~1.2s instead of snapping every push
+        function smoothHeading(track, now) {
+            const ageS = (now - track.curTime) / 1000;
+            if (track.prevHdg == null || ageS >= 1.2) return track.cur.hdg;
+            const d = ((track.cur.hdg - track.prevHdg + 540) % 360) - 180;
+            return track.prevHdg + d * (ageS / 1.2);
+        }
+
+        // velocity in PF units/s, robust against server-side teleports:
+        // trust the position delta only when it is consistent with the reported speed
+        function computeVelocity(prevTrack, cur, speed, dt) {
+            if (!prevTrack || !prevTrack.cur || !isFinite(cur.x) || !isFinite(prevTrack.cur.x) || dt <= 0 || dt > 15) {
+                return speed != null ? velocityFromAirspeed(cur.hdg, speed) : [0, 0];
+            }
+            const dvx = (cur.x - prevTrack.cur.x) / dt;
+            const dvy = (cur.y - prevTrack.cur.y) / dt;
+            const dvMag = Math.hypot(dvx, dvy);
+
+            if (speed != null && speed < 2) return [0, 0]; // parked / teleport glitch
+
+            const vMag = speed != null ? speed * KT_TO_PF : null;
+            if (vMag != null && dvMag <= vMag * 2 + 25) return [dvx, dvy];        // sane delta
+            if (vMag != null) return velocityFromAirspeed(cur.hdg, speed);        // teleport: trust physics
+            return dvMag > 100 ? [0, 0] : [dvx, dvy];                             // no speed field: only trust small deltas
+        }
+
+        function velocityFromAirspeed(hdg, speed) {
+            const r = (hdg * Math.PI) / 180;
+            return [Math.sin(r) * speed * KT_TO_PF, -Math.cos(r) * speed * KT_TO_PF];
+        }
+
+        function ingestPlanes(planes, ts) {
+            if (!Array.isArray(planes)) return;
+            const now = ts || Date.now();
+            const seen = new Set();
+
+            for (const p of planes) {
+                if (!p?.server_id) continue;
+                // server_id is the game-server UUID (shared by every plane on
+                // that server) — the unique pilot identity is roblox_username
+                const id = String(p.roblox_username ?? p.callsign ?? `${p.server_id}:${p.callsign}`);
+                seen.add(id);
+
+                const prev = tracks.get(id);
+                const cur = {
+                    x: Number(p.x),
+                    y: Number(p.y),
+                    hdg: Number(p.heading) || 0,
+                    alt: p.altitude != null ? Math.round(p.altitude) : '-',
+                    spd: p.speed != null ? Math.round(p.speed) : '-',
+                    gnd: Boolean(p.on_ground)
+                };
+                const speed = typeof p.speed === 'number' ? p.speed : null;
+                const dt = prev ? (now - prev.curTime) / 1000 : 0;
+                const [vx, vy] = computeVelocity(prev, cur, speed, dt);
+
+                tracks.set(id, {
+                    cur,
+                    curTime: now,
+                    prevHdg: prev ? prev.cur.hdg : null,
+                    vx, vy,
+                    expireAt: now + TRACK_TTL_MS,
+                    meta: {
+                        callsign: p.callsign || id,
+                        pilot: p.roblox_username || '-',
+                        model: [p.model, p.livery].filter(Boolean).join(' / ') || '-',
+                        server: p.server_id || ''
+                    }
+                });
+            }
+
+            for (const [id, t] of tracks) {
+                if (!seen.has(id)) {
+                    if (now > t.expireAt) {
+                        tracks.delete(id);
+                    } else {
+                        // gone from the snapshot: freeze instead of flying on
+                        t.vx = 0;
+                        t.vy = 0;
+                    }
+                }
+            }
+
+            updateServerDropdown();
+            renderTable();
+        }
+
+        // mirror of the site's server selector: derived from live traffic,
+        // each plane's server_id becomes an entry with a plane count and a
+        // "Public ATC" badge on the official public server
+        function updateServerDropdown() {
+            const counts = new Map();
+            for (const t of tracks.values()) {
+                const sid = t.meta.server;
+                if (!sid) continue;
+                counts.set(sid, (counts.get(sid) ?? 0) + 1);
+            }
+            renderServerList(counts);
+        }
+
+        let lastRendered = ''; // "value|count" pairs, so the open list isn't rebuilt needlessly
+
+        function renderServerList(counts) {
+            const list = document.getElementById('serverList');
+            const btn = document.getElementById('serverBtn');
+            const sorted = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+            // the Public ATC server is always listed (count 0 when empty), like the site
+            let publicCount = 0;
+            const others = [];
+            for (const [sid, c] of sorted) {
+                if (isPublicAtc(sid)) publicCount = c;
+                else others.push([sid, c]);
+            }
+            const entries = [[PUBLIC_ATC_ID, publicCount], ...others];
+            const search = document.getElementById('serverSearch').value.trim().toLowerCase();
+            const sig = entries.map(([sid, c]) => `${sid}|${c}`).join(';') + `#${tracks.size}#${selectedServer}#${search}`;
+            if (sig === lastRendered) return;
+            lastRendered = sig;
+
+            // keep a Public ATC selection even while it has no planes (the site does too)
+            if (selectedServer !== 'all' && !isPublicAtc(selectedServer) && !counts.has(selectedServer)) selectedServer = 'all';
+            btn.textContent = selectedServer === 'all' ? `All servers (${tracks.size})` : `${serverShort(selectedServer)} (${counts.get(selectedServer) ?? 0})`;
+
+            list.innerHTML = '';
+
+            const allRow = document.createElement('button');
+            allRow.className = 'srv-row' + (selectedServer === 'all' ? ' selected' : '');
+            allRow.innerHTML = `<span class="srv-name">All servers</span><span class="srv-count">${tracks.size}</span>`;
+            allRow.addEventListener('click', () => pickServer('all'));
+            list.appendChild(allRow);
+
+            for (const [sid, count] of entries) {
+                const short = serverShort(sid);
+                if (search && !short.includes(search)) continue;
+                const row = document.createElement('button');
+                row.className = 'srv-row' + (selectedServer === sid ? ' selected' : '');
+                row.title = sid;
+                row.innerHTML =
+                    `<span class="srv-name">${short}</span>` +
+                    (isPublicAtc(sid) ? '<span class="badge atc">Public ATC</span>' : '') +
+                    `<span class="srv-count">${count}</span>`;
+                row.addEventListener('click', () => pickServer(sid));
+                list.appendChild(row);
+            }
+        }
+
+        function pickServer(sid) {
+            selectedServer = sid;
+            document.getElementById('serverPanel').hidden = true;
+            renderServerList(new Map(
+                (() => {
+                    const m = new Map();
+                    for (const t of tracks.values()) {
+                        const s = t.meta.server;
+                        if (s) m.set(s, (m.get(s) ?? 0) + 1);
+                    }
+                    return m;
+                })()
+            ));
+            renderTable();
+        }
+
+        const srvPanel = document.getElementById('serverPanel');
+        const srvBtn = document.getElementById('serverBtn');
+        srvBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            srvPanel.hidden = !srvPanel.hidden;
+            if (!srvPanel.hidden) {
+                document.getElementById('serverSearch').value = '';
+                updateServerDropdown();
+                document.getElementById('serverSearch').focus();
+            }
+        });
+        document.getElementById('serverSearch').addEventListener('input', () => updateServerDropdown());
+        document.addEventListener('click', (e) => {
+            if (!e.target.closest('#serverSelect')) srvPanel.hidden = true;
+        });
+
+        /* ------------------------------------------------------------------ */
+        /* Table + SSE plumbing                                                */
+        /* ------------------------------------------------------------------ */
+        const tbody = document.getElementById('aircraftBody');
+        const wsStatus = document.getElementById('wsStatus');
+        const countBadge = document.getElementById('countBadge');
+        const subtitle = document.getElementById('subtitle');
+        const metricsBox = document.getElementById('metricsBox');
+        const rawBox = document.getElementById('rawBox');
+
+        function renderTable() {
+            let shown = 0;
+            for (const t of tracks.values()) if (matchesFilter(t)) shown++;
+            countBadge.textContent = selectedServer === 'all'
+                ? `Aircraft: ${tracks.size}`
+                : `Aircraft: ${shown} / ${tracks.size}`;
+            if (tracks.size === 0) return;
+
+            const rows = [];
+            for (const t of tracks.values()) {
+                if (!matchesFilter(t)) continue;
+                const c = t.cur;
+                rows.push(`
+        <tr>
+          <td><strong>${t.meta.callsign}</strong></td>
+          <td>${t.meta.pilot}</td>
+          <td>${t.meta.model}</td>
+          <td>${serverShort(t.meta.server)}</td>
+          <td>${isFinite(c.x) ? c.x.toFixed(1) : c.x}, ${isFinite(c.y) ? c.y.toFixed(1) : c.y}</td>
+          <td>${c.alt}</td>
+          <td>${c.spd}</td>
+          <td>${c.hdg}&deg;</td>
+          <td>${c.gnd ? 'yes' : 'no'}</td>
+        </tr>
+      `);
+            }
+            tbody.innerHTML = rows.join('');
+        }
+
+        function handleFrame(payload) {
+            rawBox.textContent = JSON.stringify(payload, null, 2);
+        }
+
+        const ev = new EventSource('/api/events');
+
+        ev.addEventListener('init', (e) => {
+            const state = JSON.parse(e.data);
+            if (state.latestMetrics) metricsBox.textContent = JSON.stringify(state.latestMetrics, null, 2);
+            if (state.latestPlanes?.planes?.length) ingestPlanes(state.latestPlanes.planes);
+            if (state.latestGatewayFrame) handleFrame(state.latestGatewayFrame);
+        });
+
+        ev.addEventListener('status', (e) => {
+            const s = JSON.parse(e.data);
+            wsStatus.textContent = s.wsConnected ? 'WS: Connected' : 'WS: Disconnected';
+            wsStatus.classList.toggle('live', Boolean(s.wsConnected));
+        });
+
+        ev.addEventListener('frame', (e) => {
+            const msg = JSON.parse(e.data);
+            handleFrame(msg.payload);
+            subtitle.textContent = `Last gateway frame: ${new Date(msg.timestamp).toLocaleTimeString()}`;
+        });
+
+        ev.addEventListener('aircraft', (e) => {
+            const msg = JSON.parse(e.data);
+            subtitle.textContent = `Last aircraft update: ${new Date(msg.timestamp).toLocaleTimeString()} (interpolating...)`;
+            ingestPlanes(msg.planes, msg.timestamp);
+        });
+
+        ev.addEventListener('metrics', (e) => {
+            const msg = JSON.parse(e.data);
+            metricsBox.textContent = JSON.stringify(msg.data, null, 2);
+        });
+
+        ev.addEventListener('error', (e) => {
+            if (e.data) subtitle.textContent = `Error: ${JSON.parse(e.data).message}`;
+        });
+
+        /* ------------------------------------------------------------------ */
+        /* Interaction: pan / zoom                                             */
+        /* ------------------------------------------------------------------ */
+        let dragging = false;
+        let lastMouse = null;
+
+        mapWrap.addEventListener('pointerdown', (e) => {
+            if (e.target.closest('#mapControls')) return;
+            dragging = true;
+            lastMouse = [e.clientX, e.clientY];
+            mapWrap.classList.add('dragging');
+            mapWrap.setPointerCapture(e.pointerId);
+        });
+
+        mapWrap.addEventListener('pointermove', (e) => {
+            if (!dragging) return;
+            const scale = Math.pow(2, cam.zoom);
+            cam.x -= (e.clientX - lastMouse[0]) / scale;
+            cam.y -= (e.clientY - lastMouse[1]) / scale;
+            lastMouse = [e.clientX, e.clientY];
+        });
+
+        const endDrag = () => {
+            dragging = false;
+            mapWrap.classList.remove('dragging');
+        };
+        mapWrap.addEventListener('pointerup', endDrag);
+        mapWrap.addEventListener('pointercancel', endDrag);
+
+        mapWrap.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            const rect = canvas.getBoundingClientRect();
+            const mx = e.clientX - rect.left;
+            const my = e.clientY - rect.top;
+            const [wx, wy] = screenToWorld(mx, my);
+            cam.zoom += e.deltaY < 0 ? 0.5 : -0.5;
+            clampCam();
+            const [wx2, wy2] = screenToWorld(mx, my);
+            cam.x += wx - wx2;
+            cam.y += wy - wy2;
+        }, { passive: false });
+
+        document.getElementById('btnZoomIn').addEventListener('click', () => { cam.zoom += 1; clampCam(); });
+        document.getElementById('btnZoomOut').addEventListener('click', () => { cam.zoom -= 1; clampCam(); });
+        document.getElementById('btnReset').addEventListener('click', () => {
+            cam.x = WORLD_CENTER[0];
+            cam.y = WORLD_CENTER[1];
+            cam.zoom = 1.5;
+        });
+
+        const btnTerrain = document.getElementById('btnTerrain');
+        const btnSatellite = document.getElementById('btnSatellite');
+        btnTerrain.addEventListener('click', () => {
+            tileStyle = 'terrain';
+            btnTerrain.classList.add('active');
+            btnSatellite.classList.remove('active');
+        });
+        btnSatellite.addEventListener('click', () => {
+            tileStyle = 'satellite';
+            btnSatellite.classList.add('active');
+            btnTerrain.classList.remove('active');
+        });
+
+        /* ------------------------------------------------------------------ */
+        /* Render loop (~60fps; aircraft move via dead reckoning between push) */
+        /* ------------------------------------------------------------------ */
+        (function frameLoop() {
+            drawMap();
+            requestAnimationFrame(frameLoop);
+        })();
+    </script>
+</body>
+
+</html>

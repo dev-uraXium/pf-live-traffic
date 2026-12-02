@@ -1,0 +1,9 @@
+node_modules/
+.pw-profile/
+.pw-profile*/
+chunks/
+capture/
+module_*.js
+*.log
+.env
+__pycache__/

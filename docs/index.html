@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pf-live-traffic — live Project Flight traffic, locally</title>
+<meta name="description" content="A local viewer that taps Project Flight's live traffic feed through your own browser, decrypts it, and re-serves it as JSON/SSE with a built-in radar map.">
+<style>
+  :root {
+    --bg: #0a0f14; --panel: #101820; --line: #1d2a35; --text: #d7e3ec;
+    --muted: #7d93a5; --green: #3ccf7e; --cyan: #8fd0ec; --amber: #e0b055;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    background: var(--bg); color: var(--text); font: 16px/1.6 -apple-system, "Segoe UI", Roboto, sans-serif;
+    background-image: radial-gradient(ellipse 80% 50% at 50% -10%, rgba(60, 207, 126, .08), transparent);
+  }
+  a { color: var(--cyan); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: 960px; margin: 0 auto; padding: 0 24px; }
+  header { padding: 72px 0 48px; text-align: center; }
+  h1 { font-size: 44px; letter-spacing: -1px; }
+  h1 span { color: var(--green); }
+  .tagline { color: var(--muted); font-size: 20px; margin-top: 12px; }
+  .cta { margin-top: 32px; display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  .btn {
+    display: inline-block; padding: 10px 22px; border-radius: 8px; font-weight: 600; border: 1px solid var(--line);
+  }
+  .btn.primary { background: var(--green); color: #06110b; border-color: var(--green); }
+  .btn.primary:hover { text-decoration: none; filter: brightness(1.1); }
+  .btn:not(.primary) { background: var(--panel); }
+  .btn:not(.primary):hover { text-decoration: none; border-color: var(--cyan); }
+  .badges { margin-top: 24px; color: var(--muted); font-size: 13px; }
+  .badges span { margin: 0 8px; }
+  .badges b { color: var(--text); font-weight: 600; }
+  section { padding: 40px 0; border-top: 1px solid var(--line); }
+  h2 { font-size: 24px; margin-bottom: 20px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; }
+  .card h3 { font-size: 15px; color: var(--cyan); margin-bottom: 6px; }
+  .card p { color: var(--muted); font-size: 14px; }
+  pre {
+    background: #050a0e; border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px;
+    overflow-x: auto; font: 13px/1.7 ui-monospace, Consolas, monospace;
+  }
+  pre .c { color: var(--muted); } pre .g { color: var(--green); }
+  .flow {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px 24px;
+    font: 13px/2 ui-monospace, Consolas, monospace; color: var(--muted); overflow-x: auto; white-space: pre;
+  }
+  .flow b { color: var(--text); } .flow em { color: var(--green); font-style: normal; }
+  .note { color: var(--amber); font-size: 14px; margin-top: 16px; }
+  footer { border-top: 1px solid var(--line); padding: 28px 0 48px; color: var(--muted); font-size: 13px; text-align: center; }
+</style>
+</head>
+<body>
+
+<header class="wrap">
+  <h1>pf<span>-live-</span>traffic</h1>
+  <p class="tagline">Project Flight's live traffic feed, on your machine, as plain JSON.</p>
+  <div class="cta">
+    <a class="btn primary" href="https://github.com/uraXium/pf-live-traffic#setup">Get started</a>
+    <a class="btn" href="https://github.com/uraXium/pf-live-traffic">GitHub</a>
+  </div>
+  <p class="badges"><span><b>~300</b> aircraft per push</span>·<span><b>~5 s</b> updates</span>·<span><b>JSON + SSE</b> on localhost</span>·<span><b>MIT</b></span></p>
+</header>
+
+<section class="wrap">
+  <div class="flow">
+<b>Project Flight servers</b> (Roblox game)
+        |  protobuf + AES-256-GCM over WebSocket, ~every 5s
+        v
+<b>your browser</b> — the site's own JS opens the gateway; nothing is injected
+        |
+        |  Playwright listens to the frames ("wire tap")
+        v
+<em>gatewayDecoder</em>  unwrap → AES-GCM decrypt (rotating keys) → protobuf decode
+        |
+        v
+<b>localhost:4050</b> — <em>/api/aircraft · /api/servers · /api/events (SSE)</em>
+        |
+        v
+<b>built-in radar map</b> and anything else you want to feed: scopes, trackers, bots
+  </div>
+</section>
+
+<section class="wrap">
+  <h2>Why it looks like this</h2>
+  <div class="grid">
+    <div class="card"><h3>A real browser does the hard part</h3><p>The gateway sits behind a browser challenge and the site's own handshake. pf-live-traffic launches Chrome with your profile and simply reads the frames the site already sends you — nothing injected, nothing modified.</p></div>
+    <div class="card"><h3>Full world, every 5 seconds</h3><p>Every push is a complete snapshot: callsign, aircraft, position, heading, altitude, speed, ground status. Movement and trails are interpolated client-side for smooth motion.</p></div>
+    <div class="card"><h3>Boring, consumable output</h3><p>Poll <code>/api/aircraft</code> once a second, or subscribe to <code>/api/events</code> (SSE) and get each push the moment it lands. No keys, no SDKs — it's just JSON.</p></div>
+    <div class="card"><h3>One connection, good manners</h3><p>It reads what your browser was already given, at the site's own pace, from one connection. That's the whole design.</p></div>
+  </div>
+</section>
+
+<section class="wrap">
+  <h2>Setup in four commands</h2>
+<pre>
+<span class="c"># 1. get the code</span>
+git clone https://github.com/uraXium/pf-live-traffic && cd pf-live-traffic
+npm install
+
+<span class="c"># 2. find the gateway secret in the site's own JS —</span>
+<span class="c">#    a paste-ready AI prompt and 5-minute manual steps are in the repo:</span>
+<span class="g">FINDING_THE_SECRET.md</span>
+
+<span class="c"># 3. set it</span>
+export PF_GATEWAY_SECRET='<span class="g">the string the site ships to every visitor</span>'
+
+<span class="c"># 4. fly</span>
+npm start        <span class="c"># → http://localhost:4050</span>
+</pre>
+  <p class="note">No decryption secret is included in the repository. The site ships it to every visitor's browser; the guide shows you how to read your own copy — it never ships someone else's key.</p>
+</section>
+
+<footer class="wrap">
+  pf-live-traffic · MIT · unofficial fan tool, not affiliated with Project Flight · the feed format can change without notice
+</footer>
+
+</body>
+</html>
