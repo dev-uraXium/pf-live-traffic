@@ -4,16 +4,16 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>pf-live-traffic</title>
+    <title>PF Traffic Monitor</title>
     <style>
         :root {
-            --bg: #000000;
-            --panel: #0a0a0a;
-            --border: #2a2a2a;
-            --text: #ffffff;
-            --muted: #888888;
-            --accent: #ffffff;
-            --ok: #ffffff;
+            --bg: #0b0f17;
+            --panel: #131a26;
+            --border: #1f2a3d;
+            --text: #e6edf7;
+            --muted: #8b9bb4;
+            --accent: #38bdf8;
+            --ok: #22c55e;
         }
 
         * {
@@ -83,7 +83,7 @@
             min-height: 420px;
             border-radius: 8px;
             overflow: hidden;
-            background: #000000;
+            background: #0a1424;
             cursor: grab;
         }
 
@@ -97,7 +97,6 @@
             width: 100%;
             height: 100%;
             display: block;
-            filter: grayscale(1);
         }
 
         #mapControls {
@@ -116,7 +115,7 @@
             padding: 6px 10px;
             border-radius: 6px;
             border: 1px solid var(--border);
-            background: rgba(0, 0, 0, 0.85);
+            background: rgba(19, 26, 38, 0.9);
             color: var(--text);
             cursor: pointer;
         }
@@ -146,10 +145,10 @@
             max-height: 340px;
             display: flex;
             flex-direction: column;
-            background: rgba(0, 0, 0, 0.97);
+            background: rgba(15, 20, 30, 0.97);
             border: 1px solid var(--border);
             border-radius: 8px;
-            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.8);
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
             z-index: 5;
             overflow: hidden;
         }
@@ -193,7 +192,7 @@
         }
 
         .srv-row.selected {
-            background: rgba(255, 255, 255, 0.14);
+            background: rgba(56, 132, 255, 0.15);
         }
 
         .srv-row .srv-name {
@@ -216,8 +215,8 @@
         }
 
         .badge.atc {
-            background: #ffffff;
-            color: #000000;
+            background: #075985;
+            color: #e0f2fe;
         }
 
         #mapControls button.active {
@@ -231,7 +230,7 @@
             left: 10px;
             font-size: 11px;
             color: var(--muted);
-            background: rgba(0, 0, 0, 0.7);
+            background: rgba(11, 15, 23, 0.7);
             padding: 3px 8px;
             border-radius: 6px;
             z-index: 2;
@@ -259,7 +258,7 @@
         pre {
             margin: 0;
             font-size: 11px;
-            color: #bbbbbb;
+            color: #cbd5e1;
             white-space: pre-wrap;
             word-break: break-word;
             max-height: 360px;
@@ -277,7 +276,7 @@
 <body>
     <header>
         <div>
-            <strong>PF-LIVE-TRAFFIC</strong>
+            <strong>PROJECT FLIGHT TRAFFIC MONITOR</strong>
             <div style="font-size: 12px; color: var(--muted);" id="subtitle">Waiting for stream...</div>
         </div>
         <div style="display: flex; gap: 8px;">
@@ -448,13 +447,13 @@
             clampCam();
 
             // ocean / void backdrop
-            ctx.fillStyle = '#000000';
+            ctx.fillStyle = '#0a1424';
             ctx.fillRect(0, 0, w, h);
 
             // world landmass silhouette (image units 0..384)
             const [w0x, w0y] = worldToScreen(0, 0);
             const [w1x, w1y] = worldToScreen(WORLD_SIZE, WORLD_SIZE);
-            ctx.fillStyle = '#141414';
+            ctx.fillStyle = '#12203a';
             ctx.fillRect(w0x, w0y, w1x - w0x, w1y - w0y);
 
             // tiles: tiles-per-side = 1.5 * 2^L, each tile spans 256/2^L image units
@@ -494,13 +493,13 @@
                 const [sx, sy] = worldToScreen(ix, iy);
                 if (sx < -40 || sy < -20 || sx > w + 40 || sy > h + 20) continue;
 
-                ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+                ctx.strokeStyle = 'rgba(230, 237, 247, 0.85)';
                 ctx.lineWidth = 1.5;
                 ctx.beginPath();
                 ctx.arc(sx, sy, 4, 0, Math.PI * 2);
                 ctx.stroke();
 
-                ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+                ctx.fillStyle = 'rgba(230, 237, 247, 0.85)';
                 ctx.fillText(icao, sx + 7, sy + 4);
             }
         }
@@ -519,7 +518,7 @@
                 if (sx < -30 || sy < -30 || sx > w + 30 || sy > h + 30) continue;
 
                 const onGround = track.cur.gnd;
-                const color = onGround ? '#777777' : '#ffffff';
+                const color = onGround ? '#9aa7bd' : '#f97316';
 
                 ctx.save();
                 ctx.translate(sx, sy);
@@ -538,7 +537,7 @@
                 ctx.restore();
 
                 if (showLabels && track.meta.callsign) {
-                    ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+                    ctx.fillStyle = 'rgba(230, 237, 247, 0.9)';
                     ctx.font = '10px ui-monospace, Menlo, Consolas, monospace';
                     ctx.fillText(track.meta.callsign, sx + 8, sy + 3);
                 }
